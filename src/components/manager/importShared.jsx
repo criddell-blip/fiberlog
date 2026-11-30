@@ -308,7 +308,7 @@ export function PendingImportsPanel({ queue, disabled }) {
 // fiber-jobs deliveries"). Always available so the manager can audit even
 // when nothing's pending.
 export function ProcessedImportsPanel({ queue, label = 'webhook' }) {
-  const { pendingLoading, showProcessed, toggleProcessed, processedImports, processedLoading } = queue
+  const { pendingLoading, showProcessed, toggleProcessed, processedImports, processedLoading, restorePending } = queue
   if (pendingLoading) return null
   return (
     <div style={{ marginBottom: 12 }}>
@@ -376,6 +376,18 @@ export function ProcessedImportsPanel({ queue, label = 'webhook' }) {
                           : (p.error_message || p.discard_reason || 'no reason given')}
                       </div>
                     </div>
+                    {/* Manual discards only — an auto-discard failed to unzip/parse,
+                        so there's no usable CSV to bring back. */}
+                    {!isImported && !isAutoDiscard && (
+                      <button
+                        onClick={() => restorePending(p)}
+                        className="btn btn-ghost"
+                        style={{ flexShrink: 0, padding: '3px 8px', fontSize: 11 }}
+                        title="Put this delivery back in the pending list"
+                      >
+                        Restore
+                      </button>
+                    )}
                   </div>
                 )
               })}

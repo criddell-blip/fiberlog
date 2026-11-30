@@ -810,6 +810,29 @@ export async function discardSonarPendingImport(id, { reason, userId }) {
   if (error) throw error
 }
 
+// Undo a discard — put the delivery back in the pending queue. Safe because
+// discard is soft (raw_csv is kept) and nothing was written to inventory;
+// if any of its rows were imported via another delivery, the importer's
+// already-imported markers flag them on Review. Only flips status='discarded'
+// rows, never an imported one.
+export async function restoreSonarPendingImport(id) {
+  if (!id) throw new Error('id required')
+  const { data, error } = await db
+    .from('sonar_pending_imports')
+    .update({
+      status: 'pending',
+      discarded_at: null,
+      discarded_by: null,
+      discard_reason: null,
+    })
+    .eq('id', id)
+    .eq('status', 'discarded')
+    .select('id')
+  if (error) throw error
+  // supabase-js returns no error when RLS or the status guard matched 0 rows.
+  if (!data || data.length === 0) throw new Error('Delivery was not restored (already restored, or no permission)')
+}
+
 // Cheap per-location summary: how many distinct parts and total units sit
 // at each location. One inventory_stock pull, aggregated client-side.
 // Returns Map<location_id, { distinctParts, totalUnits }>. Used by the

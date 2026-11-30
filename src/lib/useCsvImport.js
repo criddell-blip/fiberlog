@@ -3,7 +3,7 @@ import { db } from './supabase'
 import { parseCsv, readFileAsText } from './csvImport'
 import {
   getPendingSonarImports, getProcessedSonarImports, getPendingSonarImport,
-  markSonarPendingImportApplied, discardSonarPendingImport,
+  markSonarPendingImportApplied, discardSonarPendingImport, restoreSonarPendingImport,
   fetchAllRows,
 } from './inventory'
 
@@ -180,6 +180,23 @@ export function useSonarPendingQueue(reportType, { csv, currentUserId, showToast
     }
   }
 
+  // Undo an accidental discard: back to pending, both lists refreshed.
+  async function restorePending(p) {
+    const ok = window.confirm(
+      `Restore this delivery (${p.parsed_row_count} rows from ${new Date(p.received_at).toLocaleString()}) to the pending list?`
+    )
+    if (!ok) return
+    try {
+      await restoreSonarPendingImport(p.id)
+      setProcessedImports(prev => (prev || []).filter(x => x.id !== p.id))
+      await refreshPending()
+      showToast?.('Delivery restored — Review it from the pending list')
+    } catch (e) {
+      console.error('Restore failed:', e)
+      csv.setError(`Restore failed: ${e.message || e}`)
+    }
+  }
+
   // Flip the active delivery to imported after a successful apply.
   // Non-fatal if it fails (movements are already written) — just log so it
   // can be cleaned up manually.
@@ -196,7 +213,7 @@ export function useSonarPendingQueue(reportType, { csv, currentUserId, showToast
     pendingImports, pendingLoading,
     activePendingId,
     clearActive: () => setActivePendingId(null),
-    refreshPending, loadPending, discardPending, markApplied,
+    refreshPending, loadPending, discardPending, restorePending, markApplied,
     showProcessed, toggleProcessed, processedImports, processedLoading,
   }
 }
