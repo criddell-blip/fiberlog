@@ -3227,6 +3227,7 @@ export function buildSageCsv(movements, opts = {}) {
     'UNIT',
     'PRICE',
     'FROM_WAREHOUSE',
+    'FROM_BIN',
     'TO_WAREHOUSE',
     'TO_BIN',
     'PROJECTID',
@@ -3252,9 +3253,12 @@ export function buildSageCsv(movements, opts = {}) {
       : `MV-${String(m.id).slice(0, 8)}`
 
     // Warehouse columns: bin-aware. A bin endpoint reports its parent
-    // warehouse (sageWarehouseName); TO_BIN carries the destination bin.
+    // warehouse (sageWarehouseName) and its own name in FROM_BIN / TO_BIN.
     // Trucks, groups, regions and outside locations report their own name.
+    // FROM_BIN was added Dec 2026 (owner wanted the source shelf, not just
+    // "Main Warehouse") — 19 columns since.
     const fromName = sageWarehouseName(m.from_location)
+    const fromBin = m.from_location?.type === 'bin' ? m.from_location.name : ''
     const toName = sageWarehouseName(m.to_location)
     const toBin = m.to_location?.type === 'bin' ? m.to_location.name : ''
 
@@ -3269,7 +3273,7 @@ export function buildSageCsv(movements, opts = {}) {
     // from the export (see isExportableMovement rule 0b) because Sage books
     // the purchase from the PO. The only receive that can reach here is an
     // opt-in field return, which has no vendor by definition. The column is
-    // kept so the 18-column layout — and whatever import mapping Sage has
+    // kept so the column layout — and whatever import mapping Sage has
     // saved against it — stays stable.
     const vendorId = ''
 
@@ -3284,6 +3288,7 @@ export function buildSageCsv(movements, opts = {}) {
       m.unit || m.part?.unit || 'ea',
       m.unit_cost ?? '',
       fromName,
+      fromBin,
       toName,
       toBin,
       projectId,

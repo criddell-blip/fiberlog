@@ -240,11 +240,11 @@ The grant reimburses material on installs, not on repairs. A grant project can t
    - Updates each included movement's `exported_at` + `export_batch_id`
    - Builds the CSV and triggers browser download
 
-**CSV format** (Sage Intacct Inventory Transactions template, 18 columns):
+**CSV format** (Sage Intacct Inventory Transactions template, 19 columns — FROM_BIN added Dec 2026):
 
 ```
 TRANSACTIONTYPE, DATE, REFERENCENO, LINE, ITEMID, ITEMDESC,
-QUANTITY, UNIT, PRICE, FROM_WAREHOUSE, TO_WAREHOUSE, TO_BIN,
+QUANTITY, UNIT, PRICE, FROM_WAREHOUSE, FROM_BIN, TO_WAREHOUSE, TO_BIN,
 PROJECTID, CLASSID, DEPARTMENTID, VENDORID, MEMO,
 FIBERLOG_MOVEMENT_ID
 ```

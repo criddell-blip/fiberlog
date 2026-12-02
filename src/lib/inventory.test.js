@@ -377,7 +377,7 @@ function parseCsvLine(line) {
 
 const HEADERS = [
   'TRANSACTIONTYPE', 'DATE', 'REFERENCENO', 'LINE', 'ITEMID', 'ITEMDESC',
-  'QUANTITY', 'UNIT', 'PRICE', 'FROM_WAREHOUSE', 'TO_WAREHOUSE', 'TO_BIN',
+  'QUANTITY', 'UNIT', 'PRICE', 'FROM_WAREHOUSE', 'FROM_BIN', 'TO_WAREHOUSE', 'TO_BIN',
   'PROJECTID', 'CLASSID', 'DEPARTMENTID', 'VENDORID', 'MEMO',
   'FIBERLOG_MOVEMENT_ID',
 ]
@@ -582,10 +582,10 @@ describe('buildSageCsv', () => {
     expect(parseCsvLine(csv.split('\n')[1])[MEMO_COL]).toBe('Vendor: Graybar')
   })
 
-  it('emits the 18 Sage columns in the documented order', () => {
+  it('emits the 19 Sage columns in the documented order', () => {
     const csv = buildSageCsv([mv()])
     expect(csv.split('\n')[0]).toBe(HEADERS.join(','))
-    expect(parseCsvLine(csv.split('\n')[1])).toHaveLength(18)
+    expect(parseCsvLine(csv.split('\n')[1])).toHaveLength(19)
   })
 
   it('maps movement types to Sage transaction types', () => {
@@ -616,11 +616,13 @@ describe('buildSageCsv', () => {
       mv({ movement_type: 'transfer', from_location: binA, to_location: vendor }),
       mv({ movement_type: 'transfer', from_location: binA, to_location: binOther }),
     ], { includeStaging: true }))
-    expect(rows.map(r => [r[col('FROM_WAREHOUSE')], r[col('TO_WAREHOUSE')], r[col('TO_BIN')]])).toEqual([
-      ['Main Warehouse', 'Francisco Molina', ''],
-      ['Main Warehouse', 'Corning RMA', ''],
-      ['Main Warehouse', 'North Warehouse', 'C-01'],
+    expect(rows.map(r => [r[col('FROM_WAREHOUSE')], r[col('FROM_BIN')], r[col('TO_WAREHOUSE')], r[col('TO_BIN')]])).toEqual([
+      ['Main Warehouse', 'A-01', 'Francisco Molina', ''],
+      ['Main Warehouse', 'A-01', 'Corning RMA', ''],
+      ['Main Warehouse', 'A-01', 'North Warehouse', 'C-01'],
     ])
+    // Header row carries the new column in the same position the rows use.
+    expect(buildSageCsv([]).split(',')).toEqual(HEADERS)
   })
 
   it('sageWarehouseName: bin → parent name, else own name, blank when unknown', () => {
@@ -726,7 +728,7 @@ describe('buildSageCsv', () => {
     expect(rows[2][col('PROJECTID')]).toBe('')
   })
 
-  // VENDORID is retained only to keep the 18-column layout (and Sage's saved
+  // VENDORID is retained only to keep the 19-column layout (and Sage's saved
   // import mapping) stable. Vendors attach exclusively to receives, and those
   // no longer export, so it can never be populated. Asserted so nobody
   // "restores" the parse and starts emitting vendors again.
@@ -759,7 +761,7 @@ describe('buildSageCsv', () => {
     ]))
     expect(rows[0][col('ITEMDESC')]).toBe('Bolt, Machine 1/2')
     expect(rows[0][col('MEMO')]).toBe('auto-deduct: 5x "Lag Bolt", approved')
-    expect(rows[0]).toHaveLength(18) // escaping kept the column count intact
+    expect(rows[0]).toHaveLength(19) // escaping kept the column count intact
   })
 
   it('returns a header-only CSV for an empty movement list', () => {

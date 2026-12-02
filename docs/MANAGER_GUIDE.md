@@ -285,7 +285,7 @@ The Consumption view has an **Export to Sage** button (also reachable as the Inv
 3. Preview shows what will export and what's skipped (with reasons)
 4. **Download CSV + mark X exported** — stamps every included movement with `exported_at` + a batch ID; future exports skip them automatically. A toggle re-issues an already-exported batch if Sage rejected one
 
-The CSV is the Sage Intacct Inventory Transactions template (18 columns). `PROJECTID` = the phase's project (or the bucket name); `CLASSID` = phase name (Sage cost-center sub-grouping). Still labeled "prototype" because the Sage-side code mappings aren't wired yet — see CLAUDE.md backlog #4.
+The CSV is the Sage Intacct Inventory Transactions template (19 columns). `PROJECTID` = the phase's project (or the bucket name); `CLASSID` = phase name (Sage cost-center sub-grouping). Still labeled "prototype" because the Sage-side code mappings aren't wired yet — see CLAUDE.md backlog #4.
 
 ---
 
