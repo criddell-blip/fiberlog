@@ -8,6 +8,7 @@ import {
   movementEffectiveDate,
   sageProjectId,
   sageItemId,
+  sageWarehouseName,
   countUnexportedBefore,
 } from '../../lib/inventory'
 import { downloadTextAsFile } from '../../lib/csvImport'
@@ -339,8 +340,14 @@ export default function SageExportSheet({ onClose, initialSince = null, initialU
                       </div>
                     </td>
                     <td style={tdStyle}>{m.quantity} {m.unit || m.part?.unit || ''}</td>
-                    <td style={tdStyle}>{m.from_location?.name || <span style={{ color: 'var(--hint)' }}>—</span>}</td>
-                    <td style={tdStyle}>{m.to_location?.name || <span style={{ color: 'var(--hint)' }}>—</span>}</td>
+                    <td style={tdStyle}>
+                      {sageWarehouseName(m.from_location) || <span style={{ color: 'var(--hint)' }}>—</span>}
+                      {m.from_location?.type === 'bin' && <div style={{ fontSize: 10, color: 'var(--hint)' }}>bin {m.from_location.name}</div>}
+                    </td>
+                    <td style={tdStyle}>
+                      {sageWarehouseName(m.to_location) || <span style={{ color: 'var(--hint)' }}>—</span>}
+                      {m.to_location?.type === 'bin' && <div style={{ fontSize: 10, color: 'var(--hint)' }}>bin {m.to_location.name}</div>}
+                    </td>
                     <td style={tdStyle}>
                       {/* Same value the CSV's PROJECTID writes (sageProjectId) —
                           the old any-destination fallback showed loadout rows as

@@ -2665,6 +2665,7 @@ export async function getMovementsForSageExport({ since, until, includeExported 
     return q
   }
   const data = await fetchAllPaged(makeQuery)
+  await attachBinParentNames(data)
   const sinceT = since ? new Date(since).getTime() : null
   const untilT = until ? new Date(until).getTime() : null
   return (data || []).filter(m => {
@@ -3178,6 +3179,40 @@ export function sageExportableMovements(movements, opts = {}) {
   }
 }
 
+// The FROM_WAREHOUSE / TO_WAREHOUSE value for one endpoint. A bin is a shelf
+// inside a warehouse, not a Sage warehouse, so it reports its PARENT
+// warehouse's name (attached as `parent_name` by attachBinParentNames). This
+// used to write blank for any bin endpoint — and with stock now bin-first,
+// nearly every load to a truck or move to an outside location went to Sage
+// with no source warehouse (Dec 2026). Exported so the SageExportSheet
+// preview shows the same value the file writes.
+export function sageWarehouseName(loc) {
+  if (!loc) return ''
+  if (loc.type === 'bin') return loc.parent_name || ''
+  return loc.name || ''
+}
+
+// Resolve each bin endpoint's parent warehouse name in one extra query
+// (mutates the rows). A lookup rather than a PostgREST self-embed so it
+// doesn't depend on the parent FK's constraint name.
+async function attachBinParentNames(rows) {
+  const ids = new Set()
+  for (const m of rows || []) {
+    for (const loc of [m.from_location, m.to_location]) {
+      if (loc?.type === 'bin' && loc.parent_location_id) ids.add(loc.parent_location_id)
+    }
+  }
+  if (ids.size === 0) return
+  const { data, error } = await db.from('inventory_locations').select('id, name').in('id', [...ids])
+  if (error) throw error
+  const nameById = new Map((data || []).map(l => [l.id, l.name]))
+  for (const m of rows || []) {
+    for (const loc of [m.from_location, m.to_location]) {
+      if (loc?.type === 'bin') loc.parent_name = nameById.get(loc.parent_location_id) || ''
+    }
+  }
+}
+
 // Build CSV text in Sage Intacct Inventory Transactions format.
 // One row per movement. Quote anything with commas/newlines.
 export function buildSageCsv(movements, opts = {}) {
@@ -3216,15 +3251,11 @@ export function buildSageCsv(movements, opts = {}) {
       ? `SUB-${String(m.submission_id).slice(0, 8)}`
       : `MV-${String(m.id).slice(0, 8)}`
 
-    // Warehouse columns: bin-aware. If destination is a bin, the
-    // warehouse code is the parent warehouse's name, and BIN holds
-    // the bin name. Source is treated the same way.
-    const fromName = m.from_location?.type === 'bin'
-      ? '' // bin source: parent warehouse name not joined; leave blank for now
-      : (m.from_location?.name || '')
-    const toName = m.to_location?.type === 'bin'
-      ? '' // see above
-      : (m.to_location?.name || '')
+    // Warehouse columns: bin-aware. A bin endpoint reports its parent
+    // warehouse (sageWarehouseName); TO_BIN carries the destination bin.
+    // Trucks, groups, regions and outside locations report their own name.
+    const fromName = sageWarehouseName(m.from_location)
+    const toName = sageWarehouseName(m.to_location)
     const toBin = m.to_location?.type === 'bin' ? m.to_location.name : ''
 
     // PROJECTID + CLASSID — phase tag drives both when present.

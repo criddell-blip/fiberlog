@@ -13,6 +13,7 @@ import {
   findCancelledReversalPairs,
   sageExportableMovements,
   buildSageCsv,
+  sageWarehouseName,
   sageItemId,
   movementEffectiveDate,
   buildLocationQtyMaps,
@@ -604,6 +605,29 @@ describe('buildSageCsv', () => {
       'Inventory Issue',
       'Inventory Adjustment', // scrap
     ])
+  })
+
+  it('writes the parent warehouse for a bin endpoint (loads to a truck, moves to an outside location)', () => {
+    const binA = { ...BIN_A, parent_name: 'Main Warehouse' }
+    const binOther = { ...BIN_OTHER, parent_name: 'North Warehouse' }
+    const vendor = { id: 'v1', name: 'Corning RMA', type: 'vendor', parent_location_id: null }
+    const rows = csvRows(buildSageCsv([
+      mv({ movement_type: 'transfer', from_location: binA, to_location: TRUCK1 }),
+      mv({ movement_type: 'transfer', from_location: binA, to_location: vendor }),
+      mv({ movement_type: 'transfer', from_location: binA, to_location: binOther }),
+    ], { includeStaging: true }))
+    expect(rows.map(r => [r[col('FROM_WAREHOUSE')], r[col('TO_WAREHOUSE')], r[col('TO_BIN')]])).toEqual([
+      ['Main Warehouse', 'Francisco Molina', ''],
+      ['Main Warehouse', 'Corning RMA', ''],
+      ['Main Warehouse', 'North Warehouse', 'C-01'],
+    ])
+  })
+
+  it('sageWarehouseName: bin → parent name, else own name, blank when unknown', () => {
+    expect(sageWarehouseName({ ...BIN_A, parent_name: 'Main Warehouse' })).toBe('Main Warehouse')
+    expect(sageWarehouseName(BIN_A)).toBe('')
+    expect(sageWarehouseName(TRUCK1)).toBe('Francisco Molina')
+    expect(sageWarehouseName(null)).toBe('')
   })
 
   it('emits no row at all for a receive, and does not consume a LINE number', () => {
