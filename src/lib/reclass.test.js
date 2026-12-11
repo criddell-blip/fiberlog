@@ -86,19 +86,26 @@ describe('reclass rows in the Sage export + displays', () => {
   it('Region → Region stays exportable with default options', () => {
     expect(isExportableMovement(base)).toBe(true)
   })
+  // Read the line by HEADER NAME, not position: FROM_BIN (Dec 2026) shifted
+  // every column after FROM_WAREHOUSE and silently broke index-based asserts.
+  const sageLine = csv => {
+    const [h, r] = csv.split('\n')
+    const H = h.split(','), R = r.split(',')
+    return Object.fromEntries(H.map((k, i) => [k, R[i]]))
+  }
   it('exports one transfer line: FROM/TO are the two Regions, PROJECTID follows the Service phase, CLASSID its name', () => {
-    const csv = buildSageCsv([{ ...base, phase: { id: 'ph', name: 'Service', project: { id: 'p', name: 'West Mountain - Service' } } }])
-    const line = csv.split('\n')[1].split(',')
-    expect(line[1]).toBe('2026-08-21')
-    expect(line[9]).toBe('West Mountain')
-    expect(line[10]).toBe('West Mountain - Service')
-    expect(line[12]).toBe('West Mountain - Service')
-    expect(line[13]).toBe('Service')
+    const line = sageLine(buildSageCsv([{ ...base, phase: { id: 'ph', name: 'Service', project: { id: 'p', name: 'West Mountain - Service' } } }]))
+    expect(line.DATE).toBe('2026-08-21')
+    expect(line.FROM_WAREHOUSE).toBe('West Mountain')
+    expect(line.FROM_BIN).toBe('')
+    expect(line.TO_WAREHOUSE).toBe('West Mountain - Service')
+    expect(line.PROJECTID).toBe('West Mountain - Service')
+    expect(line.CLASSID).toBe('Service')
   })
   it('with no phase, PROJECTID falls back to the destination Region name (which IS the project)', () => {
-    const line = buildSageCsv([{ ...base, phase: null }]).split('\n')[1].split(',')
-    expect(line[12]).toBe('West Mountain - Service')
-    expect(line[13]).toBe('')
+    const line = sageLine(buildSageCsv([{ ...base, phase: null }]))
+    expect(line.PROJECTID).toBe('West Mountain - Service')
+    expect(line.CLASSID).toBe('')
   })
   it('consumptionSource reports reclass ahead of any marker the copied notes might carry', () => {
     expect(consumptionSource({ reclass_of: 'x', notes: 'Reclass: … [sonar:123]' })).toBe('reclass')
