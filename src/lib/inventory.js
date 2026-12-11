@@ -603,6 +603,19 @@ export async function setSonarSourceLocation(sonarSource, locationId) {
   if (error) throw error
 }
 
+// Fiber-jobs: a Sonar JOB TYPE can name the source bucket too (Dec 2026 —
+// "Fiber Contractor Drop" was split into "R&S Contractor Drop" and
+// "CornerStone Contractor Drop" so the job type says which contractor's
+// stock went in; the completer, cparisi, enters both and can't tell them
+// apart). Stored in the same sonar_source_location_map under a prefixed key
+// so it can never collide with a username or a "Previous Inventory
+// Location" value. Case- and whitespace-insensitive.
+export const JOB_TYPE_SOURCE_PREFIX = 'JOBTYPE:'
+export function jobTypeSourceKey(jobTypeRaw) {
+  const t = String(jobTypeRaw || '').trim().replace(/\s+/g, ' ').toUpperCase()
+  return t ? JOB_TYPE_SOURCE_PREFIX + t : ''
+}
+
 export async function clearSonarSourceLocation(sonarSource) {
   if (!sonarSource) return
   const { error } = await db

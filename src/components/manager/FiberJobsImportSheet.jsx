@@ -5,7 +5,8 @@ import { crewTypeLabel } from '../../lib/crewTypes'
 import {
   recordMovementsBatch, fetchAllRows,
   getSonarProjectMap, setSonarProjectPhase, getPhasesWithBuckets,
-  getSonarSourceLocationMap, setSonarSourceLocation, getLocations,
+  getSonarSourceLocationMap, setSonarSourceLocation, clearSonarSourceLocation, getLocations,
+  jobTypeSourceKey,
   getFiberValueMap, setFiberValueMap, clearFiberValueMap, FIBER_QTY_MODE_OPTIONS,
   parseFiberRow, isFiberValueIgnored, FIBER_NON_MATERIAL_COLUMNS,
   isFiberCustomerColumn, pickFiberCustomerColumn,
@@ -218,6 +219,12 @@ export default function FiberJobsImportSheet({ onClose, onApplied }) {
     return [...new Set(csvRows.map(r => (r['User | Username'] || '').trim()).filter(Boolean))]
   }, [csvRows])
 
+  // Unique job types (as Sonar spells them)
+  const uniqueJobTypes = useMemo(() => {
+    if (!csvRows) return []
+    return [...new Set(csvRows.map(r => (r['Job Type | Name'] || '').trim()).filter(Boolean))]
+  }, [csvRows])
+
   // Unique projects
   const uniqueProjects = useMemo(() => {
     if (!csvRows) return []
@@ -265,6 +272,25 @@ export default function FiberJobsImportSheet({ onClose, onApplied }) {
       setPersistedSourceMap(prev => { const next = new Map(prev); next.set(up, locationId); return next })
     } catch (e) {
       setError('Failed to save source mapping: ' + (e.message || e))
+    }
+  }
+
+  // Persist (or clear) a job type → source-location mapping. Same table as the
+  // username map, under a JOBTYPE: key (see jobTypeSourceKey).
+  async function handleJobTypeSourceChange(jobTypeRaw, locationId) {
+    const key = jobTypeSourceKey(jobTypeRaw)
+    if (!key) return
+    setPendingSourceMap(prev => ({ ...prev, [key]: locationId || null }))
+    try {
+      if (locationId) await setSonarSourceLocation(key, locationId)
+      else await clearSonarSourceLocation(key)
+      setPersistedSourceMap(prev => {
+        const next = new Map(prev)
+        if (locationId) next.set(key, locationId); else next.delete(key)
+        return next
+      })
+    } catch (e) {
+      setError('Failed to save job-type source: ' + (e.message || e))
     }
   }
 
@@ -321,11 +347,16 @@ export default function FiberJobsImportSheet({ onClose, onApplied }) {
       const username = (row['User | Username'] || '').trim()
       const userId = crewMap[username] || null
       const userName = userId ? crewUsers.find(u => u.id === userId)?.name || username : username
-      // Source resolution: per-row override → saved per-username map (for
-      // non-carrier completers like cparisi) → the crew member's own home
-      // location (pull group/trailer when active, else personal truck).
-      const sourceIsMapped = !!(rowSource[idx] || effectiveSourceMap.get(username.toUpperCase()))
-      const sourceLocId = rowSource[idx] || effectiveSourceMap.get(username.toUpperCase()) || homeLocFor(userId)
+      // Source resolution: per-row override → saved per-JOB-TYPE map (the
+      // contractor drop types name whose stock went in) → saved per-username
+      // map (non-carrier completers) → the crew member's own home location
+      // (pull group/trailer when active, else personal truck). Job type
+      // outranks username on purpose: cparisi enters jobs for BOTH
+      // contractors, so her username alone can't say which bucket it was.
+      const jobTypeSourceId = effectiveSourceMap.get(jobTypeSourceKey(row['Job Type | Name'])) || null
+      const mappedSourceId = rowSource[idx] || jobTypeSourceId || effectiveSourceMap.get(username.toUpperCase()) || null
+      const sourceIsMapped = !!mappedSourceId
+      const sourceLocId = mappedSourceId || homeLocFor(userId)
       const sonarProject = (row['Project'] || '').trim()
       // Destination resolves to a PHASE. A manual per-row pick outranks the
       // Project-column mapping; either way the phase supplies both the bucket
@@ -830,7 +861,7 @@ export default function FiberJobsImportSheet({ onClose, onApplied }) {
           {/* Crew mappings */}
           {uniqueUsernames.length > 0 && (
             <Section title="Crew (User | Username → FiberLog user)" accent="var(--teal)"
-              subtitle="Auto-matched by exact username. When the completer isn't the carrier (e.g. cparisi entering contractor jobs), map them to the location the stock came off — any warehouse, shared trailer, or truck. That pick persists.">
+              subtitle="Auto-matched by exact username. When the completer isn't the carrier, map them to the location the stock came off — any warehouse, shared trailer, or truck. That pick persists. Contractor drops are routed by job type instead (Job type sources below).">
               {uniqueUsernames.map(uname => {
                 const uid = crewMap[uname]
                 const mappedLocId = effectiveSourceMap.get(uname.toUpperCase())
@@ -865,6 +896,32 @@ export default function FiberJobsImportSheet({ onClose, onApplied }) {
                         style={{ ...selectStyle(), fontSize: 11, color: 'var(--muted)' }}
                       />
                     </div>
+                  </MappingRow>
+                )
+              })}
+            </Section>
+          )}
+
+          {/* Job type → source (outranks the username source above) */}
+          {uniqueJobTypes.length > 0 && (
+            <Section title="Job type sources" accent="var(--teal)"
+              subtitle="Optional. When a job type says whose stock went in (R&S Contractor Drop → Contractor - RNS, CornerStone Contractor Drop → Cornerstone Construction), map it here. It outranks the username source and persists. Leave blank to use the crew/username source.">
+              {uniqueJobTypes.map(jt => {
+                const mappedLocId = effectiveSourceMap.get(jobTypeSourceKey(jt)) || null
+                const mappedLocName = mappedLocId ? (sourceLocations.find(l => l.id === mappedLocId)?.name || null) : null
+                const status = mappedLocId
+                  ? { tag: `source${mappedLocName ? `: ${mappedLocName}` : ''}`, color: 'var(--teal-dk)' }
+                  : { tag: 'by crew', color: 'var(--muted)' }
+                const n = resolved.filter(r => (r.jobTypeRaw || '').trim() === jt).length
+                return (
+                  <MappingRow key={jt} primary={jt} secondary={`${n} row${n === 1 ? '' : 's'}`} status={status}>
+                    <SourceLocationSelect
+                      locations={sourceLocations}
+                      value={mappedLocId}
+                      onChange={v => handleJobTypeSourceChange(jt, v || null)}
+                      placeholder="— use crew / username source —"
+                      style={selectStyle()}
+                    />
                   </MappingRow>
                 )
               })}

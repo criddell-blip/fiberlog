@@ -8,6 +8,7 @@
 // PostgREST queries with no local logic worth mocking.
 import { describe, it, expect } from 'vitest'
 import {
+  jobTypeSourceKey,
   validateMovement,
   isExportableMovement,
   findCancelledReversalPairs,
@@ -1060,5 +1061,16 @@ describe('buildSplitVariancePayloads', () => {
     const p = buildSplitVariancePayloads({ ...base, diff: -0.5, splits: [{ locationId: 'A', qty: 0.1 }, { locationId: 'B', qty: 0.2 }] })
     expect(p.at(-1)).toMatchObject({ movement_type: 'adjust', quantity: 0.2 })
     expect(buildSplitVariancePayloads({ ...base, diff: -0.3, splits: [{ locationId: 'A', qty: 0.1 }, { locationId: 'B', qty: 0.2 }] })).toHaveLength(2)
+  })
+})
+
+describe('jobTypeSourceKey', () => {
+  it('prefixes, uppercases and collapses whitespace so Sonar spelling drift still matches', () => {
+    expect(jobTypeSourceKey('R&S Contractor Drop')).toBe('JOBTYPE:R&S CONTRACTOR DROP')
+    expect(jobTypeSourceKey('  CornerStone   contractor Drop ')).toBe('JOBTYPE:CORNERSTONE CONTRACTOR DROP')
+  })
+  it('returns empty for a blank job type (never matches a stored key)', () => {
+    expect(jobTypeSourceKey('')).toBe('')
+    expect(jobTypeSourceKey(null)).toBe('')
   })
 })
